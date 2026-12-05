@@ -24,6 +24,8 @@ const cropPreview = document.querySelector("#crop-preview");
 const cropImage = cropPreview.querySelector("img");
 const zoom = document.querySelector("#zoom");
 const zoomValue = document.querySelector("#zoom-value");
+const rotation = document.querySelector("#rotation");
+const rotationValue = document.querySelector("#rotation-value");
 const exportDialog = document.querySelector("#export-dialog");
 const exportStatus = document.querySelector("#export-status");
 
@@ -34,19 +36,28 @@ let busy = false;
 let exporting = false;
 let noticeTimer;
 
-const centeredCrop = () => ({ zoom: 1, x: 0, y: 0 });
+const centeredCrop = () => ({ zoom: 1, x: 0, y: 0, angle: 0 });
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 const icon = (name) => `<svg aria-hidden="true"><use href="#${name}"/></svg>`;
 
 function cropGeometry(image, crop, width, height) {
-  const scale = Math.max(width / image.naturalWidth, height / image.naturalHeight) * crop.zoom;
+  const radians = crop.angle * Math.PI / 180;
+  const cosine = Math.cos(radians);
+  const sine = Math.sin(radians);
+  // Measure the frame in the rotated photo's own axes to keep every corner covered.
+  const frameWidth = width * Math.abs(cosine) + height * Math.abs(sine);
+  const frameHeight = width * Math.abs(sine) + height * Math.abs(cosine);
+  const scale = Math.max(frameWidth / image.naturalWidth, frameHeight / image.naturalHeight) * crop.zoom;
   const imageWidth = image.naturalWidth * scale;
   const imageHeight = image.naturalHeight * scale;
-  const travelX = Math.max(0, (imageWidth - width) / 2);
-  const travelY = Math.max(0, (imageHeight - height) / 2);
+  const travelX = Math.max(0, (imageWidth - frameWidth) / 2);
+  const travelY = Math.max(0, (imageHeight - frameHeight) / 2);
+  const offsetX = crop.x * travelX;
+  const offsetY = crop.y * travelY;
   return {
-    width: imageWidth, height: imageHeight, travelX, travelY,
-    left: (crop.x - 1) * travelX, top: (crop.y - 1) * travelY
+    width: imageWidth, height: imageHeight, travelX, travelY, radians, sine, cosine,
+    centerX: width / 2 + offsetX * cosine - offsetY * sine,
+    centerY: height / 2 + offsetX * sine + offsetY * cosine
   };
 }
 
@@ -54,8 +65,9 @@ function positionImage(element, image, crop) {
   const area = cropGeometry(image, crop, CELL_WIDTH, CELL_HEIGHT);
   element.style.width = `${area.width / CELL_WIDTH * 100}%`;
   element.style.height = `${area.height / CELL_HEIGHT * 100}%`;
-  element.style.left = `${area.left / CELL_WIDTH * 100}%`;
-  element.style.top = `${area.top / CELL_HEIGHT * 100}%`;
+  element.style.left = `${(area.centerX - area.width / 2) / CELL_WIDTH * 100}%`;
+  element.style.top = `${(area.centerY - area.height / 2) / CELL_HEIGHT * 100}%`;
+  element.style.transform = `rotate(${crop.angle}deg)`;
 }
 
 function showNotice(message) {
@@ -145,7 +157,7 @@ async function loadPhoto(file, crop = centeredCrop()) {
   try {
     await image.decode();
     if (!image.naturalWidth || !image.naturalHeight) throw new Error("Empty image");
-    return { file, url, image, crop };
+    return { file, url, image, crop: { ...centeredCrop(), ...crop } };
   } catch (error) {
     URL.revokeObjectURL(url);
     throw error;
@@ -194,6 +206,9 @@ function renderCrop() {
   positionImage(cropImage, slots[selectedSlot].image, cropDraft);
   zoom.value = cropDraft.zoom;
   zoomValue.value = `${Math.round(cropDraft.zoom * 100)}%`;
+  rotation.value = cropDraft.angle;
+  rotationValue.value = `${cropDraft.angle.toLocaleString("ru-RU")}°`;
+  rotation.setAttribute("aria-valuetext", rotationValue.value);
 }
 
 function openCrop(index) {
@@ -217,6 +232,10 @@ zoom.addEventListener("input", () => {
   cropDraft.zoom = Number(zoom.value);
   renderCrop();
 });
+rotation.addEventListener("input", () => {
+  cropDraft.angle = Number(rotation.value);
+  renderCrop();
+});
 document.querySelector("#reset-crop").addEventListener("click", () => {
   cropDraft = centeredCrop();
   renderCrop();
@@ -237,9 +256,9 @@ document.querySelector("#replace-photo").addEventListener("click", () => pickPho
 
 function moveCrop(from, dx, dy) {
   const { width, height } = cropPreview.getBoundingClientRect();
-  const { travelX, travelY } = cropGeometry(slots[selectedSlot].image, cropDraft, width, height);
-  if (travelX > 0) cropDraft.x = clamp(from.x + dx / travelX, -1, 1);
-  if (travelY > 0) cropDraft.y = clamp(from.y + dy / travelY, -1, 1);
+  const { travelX, travelY, cosine, sine } = cropGeometry(slots[selectedSlot].image, cropDraft, width, height);
+  if (travelX > 0) cropDraft.x = clamp(from.x + (dx * cosine + dy * sine) / travelX, -1, 1);
+  if (travelY > 0) cropDraft.y = clamp(from.y + (dy * cosine - dx * sine) / travelY, -1, 1);
   renderCrop();
 }
 
@@ -295,7 +314,8 @@ function validateEntry(entry) {
       !Number.isSafeInteger(entry.size) || entry.size <= 0 ||
       !Number.isFinite(entry.crop?.zoom) || entry.crop.zoom < 1 || entry.crop.zoom > MAX_ZOOM ||
       !Number.isFinite(entry.crop.x) || Math.abs(entry.crop.x) > 1 ||
-      !Number.isFinite(entry.crop.y) || Math.abs(entry.crop.y) > 1) {
+      !Number.isFinite(entry.crop.y) || Math.abs(entry.crop.y) > 1 ||
+      (entry.crop.angle !== undefined && (!Number.isFinite(entry.crop.angle) || Math.abs(entry.crop.angle) > 180))) {
     throw new Error("Invalid project entry");
   }
 }
@@ -372,7 +392,9 @@ function renderPage() {
     context.beginPath();
     context.rect(x, y, CELL_WIDTH, CELL_HEIGHT);
     context.clip();
-    context.drawImage(photo.image, x + area.left, y + area.top, area.width, area.height);
+    context.translate(x + area.centerX, y + area.centerY);
+    context.rotate(area.radians);
+    context.drawImage(photo.image, -area.width / 2, -area.height / 2, area.width, area.height);
     context.restore();
   });
   return canvas;

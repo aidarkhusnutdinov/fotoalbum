@@ -63,9 +63,17 @@
     </div>
     <div id="crop-preview" class="crop-preview" tabindex="0" aria-label="Положение фото. Используйте клавиши со стрелками."><img alt="" draggable="false"></div>
     <p class="crop-hint">Перетащите фото внутри рамки, чтобы выбрать кадр.</p>
-    <label class="zoom-label" for="zoom">Масштаб <output id="zoom-value" for="zoom">100%</output></label>
-    <input id="zoom" type="range" min="1" max="4" step="0.01" value="1">
-    <button class="text-button" id="reset-crop">Сбросить кадрирование</button>
+    <div class="crop-sliders">
+      <div>
+        <label class="slider-label" for="zoom">Масштаб <output id="zoom-value" for="zoom">100%</output></label>
+        <input id="zoom" type="range" min="1" max="4" step="0.01" value="1">
+      </div>
+      <div>
+        <label class="slider-label" for="rotation">Поворот <output id="rotation-value" for="rotation">0°</output></label>
+        <input id="rotation" type="range" min="-180" max="180" step="0.1" value="0">
+      </div>
+    </div>
+    <button class="text-button" id="reset-crop">Сбросить правки</button>
     <div class="dialog-actions">
       <button class="text-button danger" id="remove-photo">Убрать фото</button>
       <button class="text-button" id="replace-photo">Заменить</button>
