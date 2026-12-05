@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f9f7fe">
+  <title>Фотоателье — редактор фотоальбомов</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='10' fill='%23dfd3f7'/%3E%3Cpath d='M16 5q0 11 11 11-11 0-11 11 0-11-11-11Q16 16 16 5' fill='%235b397d'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="styles.css">
+  <script src="editor.js" defer></script>
+</head>
+<body>
+  <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="spark" viewBox="0 0 24 24"><path d="M12 1C12 8 16 12 23 12 16 12 12 16 12 23 12 16 8 12 1 12 8 12 12 8 12 1Z" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="folder" viewBox="0 0 24 24"><path d="M3 19V6a2 2 0 0 1 2-2h4l3 3h7a2 2 0 0 1 2 2v2M3 19h15a2 2 0 0 0 2-1.6l1-5.4H7l-4 7Z"/></symbol>
+    <symbol id="save" viewBox="0 0 24 24"><path d="M5 3h12l4 4v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z M7 3v6h9V3 M7 21v-8h10v8"/></symbol>
+    <symbol id="download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></symbol>
+    <symbol id="edit" viewBox="0 0 24 24"><path d="m4 16-1 5 5-1L21 7l-4-4L4 16Zm10-10 4 4"/></symbol>
+    <symbol id="close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
+    <symbol id="file" viewBox="0 0 24 24"><path d="M5 21V3h9l5 5v13H5Zm8-18v6h6M8 13h8m-8 4h8"/></symbol>
+    <symbol id="image" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 16-5-5-9 10"/></symbol>
+  </svg>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand"><span class="brand-mark"><svg><use href="#spark"/></svg></span>Фотоателье</div>
+      <button class="button button-quiet" id="open-project" aria-label="Открыть проект"><svg><use href="#folder"/></svg>Открыть <span class="wide-label">проект</span></button>
+    </div>
+  </header>
+
+  <main class="layout">
+    <aside class="sidebar">
+      <div class="intro">
+        <h1>Фотоальбом</h1>
+        <p>Разложите до восьми фотографий на листе А4. Добавьте фото через «+» или перетащите его в ячейку.</p>
+      </div>
+      <section class="project-controls" aria-label="Действия с альбомом">
+        <div class="progress-label"><span>Фотографии</span><span id="photo-count">0 из 8</span></div>
+        <progress value="0" max="8" aria-label="Фотографии на листе"></progress>
+        <div class="actions">
+          <button class="button button-primary" id="export" disabled><svg><use href="#download"/></svg>Скачать для печати</button>
+          <button class="button button-outline" id="save-project" disabled><svg><use href="#save"/></svg>Сохранить проект</button>
+        </div>
+        <p class="storage-note">Проект хранит оригиналы фото и настройки кадрирования.</p>
+      </section>
+    </aside>
+
+    <section class="workbench" aria-label="Лист фотоальбома">
+      <div class="sheet-heading"><span>Лист A4</span><span>210 × 297 мм</span></div>
+      <div class="paper" id="sheet"></div>
+    </section>
+  </main>
+
+  <input type="file" id="photo-input" accept="image/*" hidden>
+  <input type="file" id="project-input" accept=".fotoalbum" hidden>
+  <div class="notice" id="notice" role="status" hidden></div>
+
+  <dialog id="crop-dialog" aria-labelledby="crop-title">
+    <div class="dialog-heading">
+      <h2 id="crop-title">Кадрирование</h2>
+      <button class="icon-button" data-close aria-label="Закрыть"><svg><use href="#close"/></svg></button>
+    </div>
+    <div id="crop-preview" class="crop-preview" tabindex="0" aria-label="Положение фото. Используйте клавиши со стрелками."><img alt="" draggable="false"></div>
+    <p class="crop-hint">Перетащите фото внутри рамки, чтобы выбрать кадр.</p>
+    <label class="zoom-label" for="zoom">Масштаб <output id="zoom-value" for="zoom">100%</output></label>
+    <input id="zoom" type="range" min="1" max="4" step="0.01" value="1">
+    <button class="text-button" id="reset-crop">Сбросить кадрирование</button>
+    <div class="dialog-actions">
+      <button class="text-button danger" id="remove-photo">Убрать фото</button>
+      <button class="text-button" id="replace-photo">Заменить</button>
+      <button class="button button-primary" id="apply-crop">Готово</button>
+    </div>
+  </dialog>
+
+  <dialog id="export-dialog" aria-labelledby="export-title">
+    <div class="dialog-heading">
+      <h2 id="export-title">Скачать для печати</h2>
+      <button class="icon-button" data-close aria-label="Закрыть"><svg><use href="#close"/></svg></button>
+    </div>
+    <p class="export-details">Книжный A4, 300 dpi</p>
+    <button class="format-button" data-format="pdf"><svg><use href="#file"/></svg><span><strong>PDF</strong><small>Страница A4 с точным размером</small></span><svg><use href="#download"/></svg></button>
+    <button class="format-button" data-format="png"><svg><use href="#image"/></svg><span><strong>PNG</strong><small>Изображение 2480 × 3508 пикселей</small></span><svg><use href="#download"/></svg></button>
+    <p id="export-status" role="status"></p>
+  </dialog>
+</body>
+</html>
